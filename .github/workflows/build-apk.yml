@@ -21,30 +21,39 @@ jobs:
           java-version: '17'
           distribution: 'temurin'
 
-      - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
+      - name: Verify Android SDK
+        run: |
+          SDK_DIR="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          echo "Using ANDROID_HOME=$SDK_DIR"
+          echo "sdk.dir=$SDK_DIR" > local.properties
+          SDKMANAGER="$SDK_DIR/cmdline-tools/latest/bin/sdkmanager"
+          if [ -x "$SDKMANAGER" ]; then
+            yes | "$SDKMANAGER" --licenses > /dev/null 2>&1 || true
+            if [ ! -d "$SDK_DIR/platforms/android-34" ]; then
+              "$SDKMANAGER" "platforms;android-34" "build-tools;34.0.0"
+            fi
+          fi
 
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.7'
 
-      - name: Generate signing keystore
-        run: |
-          keytool -genkeypair -v \
-            -keystore app/release.keystore \
-            -alias gamekey \
-            -keyalg RSA -keysize 2048 -validity 10000 \
-            -storepass androidpass -keypass androidpass \
-            -dname "CN=com.game.ezpy, O=Game, C=US"
-
       - name: Build APK
-        run: gradle assembleRelease --no-daemon
+        run: |
+          set +e
+          gradle assembleDebug --no-daemon --stacktrace 2>&1 | tee build.log
+          RC=${PIPESTATUS[0]}
+          if [ "$RC" -ne 0 ]; then
+            ERR_MSG=$(grep -E "error:|ERROR:|FAILURE:|What went wrong|> |Could not|AAPT|Exception" build.log | tail -n 12 | tr '\n' ' ' | sed 's/  */ /g')
+            echo "::error title=Gradle Build Error::${ERR_MSG:-See build log}"
+            exit "$RC"
+          fi
 
       - name: Prepare APK file
         run: |
           mkdir -p dist
-          cp app/build/outputs/apk/release/app-release.apk "dist/ez-py-v1.0.0.apk"
+          cp app/build/outputs/apk/debug/app-debug.apk "dist/ez-py-v1.0.0.apk"
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
@@ -56,7 +65,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v1.0.0-1
-          name: "Ez'py v1.0.0"
-          body: "Офлайн Android APK (release), собранный автоматически через GitHub Actions."
+          name: 'Ez''Py v1.0.0'
+          body: "Офлайн Android APK (debug), собранный автоматически через GitHub Actions."
           files: dist/ez-py-v1.0.0.apk
           make_latest: "true"

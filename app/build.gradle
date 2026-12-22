@@ -13,20 +13,11 @@ android {
         versionCode 1
         versionName "1.0.0"
     }
-    signingConfigs {
-        release {
-            storeFile file("release.keystore")
-            storePassword "androidpass"
-            keyAlias "gamekey"
-            keyPassword "androidpass"
-        }
-    }
 
     buildTypes {
         release {
             minifyEnabled false
             shrinkResources false
-            signingConfig signingConfigs.release
         }
         debug {
             minifyEnabled false
